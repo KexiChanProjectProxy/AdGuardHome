@@ -479,6 +479,11 @@ func (s *Server) processUpstream(
 	}
 
 	s.setCustomUpstream(ctx, l, pctx, dctx.clientID)
+	if !s.setRoutedUpstream(ctx, l, pctx) {
+		pctx.Res = s.reply(req, dns.RcodeRefused)
+
+		return resultCodeFinish
+	}
 
 	// Process the request further since it wasn't filtered.
 	prx := s.proxy()

@@ -20,6 +20,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Added
 
+- sing-box style DNS routing: named upstream groups, rules matched from top to bottom, rule sets in the sing-box binary (`.srs`) and source (JSON) formats, mihomo's `GeoSite.dat`, `GeoIP.dat` and MMDB databases, and a final upstream group.  When enabled, it replaces `upstream_dns` and `upstream_dns_file`.  See [the DNS routing documentation][doc-dns-routing].
 - Proactive refreshing of popular DNS cache entries when the optimistic cache is enabled.  The most queried entries are refreshed shortly before they expire, and other entries queried often enough are refreshed shortly after, with a limit on simultaneous refreshes and a backoff for failing ones.
 
 #### Configuration changes
@@ -48,6 +49,30 @@ In this release, the schema version has changed from 34 to 35.
     ```
 
     To roll back this change, remove these properties and change the `schema_version` back to `34`.
+
+- Added the optional object `dns.routing`, which doesn't change the schema version.  If it's absent or `dns.routing.enabled` is `false`, the upstreams are configured as before.
+
+    ```yaml
+    'dns':
+      # …
+      'routing':
+        'enabled': true
+        'upstream_groups':
+          - 'tag': 'direct'
+            'upstreams': ['223.5.5.5']
+          - 'tag': 'proxy'
+            'upstreams': ['tls://1.1.1.1']
+        'rule_sets':
+          - 'tag': 'geosite-cn'
+            'type': 'local'
+            'path': '/opt/AdGuardHome/geosite-cn.srs'
+        'rules':
+          - 'rule_set': 'geosite-cn'
+            'upstream': 'direct'
+        'final': 'proxy'
+    ```
+
+[doc-dns-routing]: doc/dns-routing.md
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

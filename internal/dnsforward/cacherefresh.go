@@ -18,6 +18,10 @@ import (
 // locked.
 type proxyRefresher struct {
 	prx *proxy.Proxy
+
+	// srv is used to apply the DNS routing to the refreshed requests.  It must
+	// not be nil.
+	srv *Server
 }
 
 // type check
@@ -33,6 +37,17 @@ func (r *proxyRefresher) Refresh(
 	dctx := &proxy.DNSContext{
 		Proto: proxy.ProtoUDP,
 		Req:   k.NewRequest(),
+	}
+
+	// The client of the refreshed request is unknown, so the rules matching
+	// the client address don't match.
+	if res := r.srv.route(dctx); res.ok {
+		if res.reject {
+			// Stop tracking the requests that are refused now.
+			return 0, true, nil
+		}
+
+		dctx.CustomUpstreamConfig = res.conf
 	}
 
 	ttl, refreshed, err = r.prx.RefreshCache(ctx, dctx, minRemaining)
@@ -81,7 +96,7 @@ func (s *Server) newCacheRefresh(ctx context.Context, prx *proxy.Proxy) (cr *cac
 
 	return cacherefresh.New(&cacherefresh.Config{
 		Logger:           s.baseLogger.With(slogutil.KeyPrefix, "cacherefresh"),
-		Refresher:        &proxyRefresher{prx: prx},
+		Refresher:        &proxyRefresher{prx: prx, srv: s},
 		Delay:            time.Duration(c.CacheRefreshDelay),
 		PrefetchBefore:   time.Duration(c.CacheRefreshPrefetchBefore),
 		OptimisticMaxAge: maxAge,
@@ -111,13 +126,7 @@ func (s *Server) shutdownCacheRefresh(ctx context.Context) {
 // and must not be modified by the response filtering yet.
 func (s *Server) observeForCacheRefresh(pctx *proxy.DNSContext) {
 	cr := s.cacheRefresh.Load()
-	if cr == nil ||
-		pctx.Res == nil ||
-		pctx.ReqECS != nil ||
-		pctx.CustomUpstreamConfig != nil ||
-		pctx.RequestedPrivateRDNS != (netip.Prefix{}) ||
-		pctx.Req.CheckingDisabled {
-		// Only the general cache of the proxy is refreshed.
+	if cr == nil || !s.usesGeneralCache(pctx) {
 		return
 	}
 
@@ -130,6 +139,20 @@ func (s *Server) observeForCacheRefresh(pctx *proxy.DNSContext) {
 	}
 
 	cr.Hit(k, cacherefresh.ResponseTTL(pctx.Res), isCachedResponse(pctx))
+}
+
+// usesGeneralCache returns true if the response in pctx is stored in the
+// general cache of the proxy, which is the only one refreshed.  It's also used
+// by the upstream groups of the DNS routing.
+func (s *Server) usesGeneralCache(pctx *proxy.DNSContext) (ok bool) {
+	if c := pctx.CustomUpstreamConfig; c != nil && !s.isRoutingConfig(c) {
+		return false
+	}
+
+	return pctx.Res != nil &&
+		pctx.ReqECS == nil &&
+		pctx.RequestedPrivateRDNS == (netip.Prefix{}) &&
+		!pctx.Req.CheckingDisabled
 }
 
 // isCachedResponse returns true if the response in pctx was served from the

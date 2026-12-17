@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "rules": [
+    {
+      "domain": ["exact.example"],
+      "domain_suffix": ["suffix.example", ".dotonly.example"],
+      "domain_keyword": ["keyword"],
+      "domain_regex": ["^re[0-9]+\\.example$"]
+    }
+  ]
+}

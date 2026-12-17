@@ -157,6 +157,10 @@ type Server struct {
 	// the proxy they were started by.
 	cacheRefresh atomic.Pointer[cacherefresh.Service]
 
+	// routing is the DNS routing.  It's nil if the routing is disabled.  It's
+	// an atomic pointer, since it's used by the request handlers.
+	routing atomic.Pointer[routing]
+
 	// internalProxy resolves internal requests from the application itself.  It
 	// isn't started and so no listen ports are required.
 	internalProxy *proxy.Proxy
@@ -294,6 +298,7 @@ func (s *Server) Close(ctx context.Context) {
 	s.queryLog = nil
 	s.dnsProxy = nil
 	s.shutdownCacheRefresh(ctx)
+	s.closeRouting(ctx)
 
 	if err := s.ipset.close(); err != nil {
 		s.logger.ErrorContext(ctx, "closing ipset", slogutil.KeyError, err)
@@ -486,6 +491,7 @@ func (s *Server) startLocked(ctx context.Context) error {
 	}
 
 	s.isRunning = true
+	s.startRouting(ctx)
 
 	cr := s.cacheRefresh.Load()
 	if cr == nil {
@@ -566,14 +572,7 @@ func (s *Server) Prepare(ctx context.Context, conf *ServerConfig) (err error) {
 
 // prepareUpstreamSettings sets upstream DNS server settings.
 func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Resolver) (err error) {
-	// Load upstreams either from the file, or from the settings
-	var upstreams []string
-	upstreams, err = s.conf.loadUpstreams(ctx, s.logger)
-	if err != nil {
-		return fmt.Errorf("loading upstreams: %w", err)
-	}
-
-	uc, err := newUpstreamConfig(ctx, s.logger, upstreams, defaultDNS, &upstream.Options{
+	opts := &upstream.Options{
 		Logger:       aghslog.NewForUpstream(s.baseLogger, aghslog.UpstreamTypeMain),
 		Bootstrap:    boot,
 		Timeout:      s.conf.UpstreamTimeout,
@@ -588,12 +587,33 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		// TODO(a.garipov): Investigate if that's true.
 		RootCAs:      s.conf.TLSv12Roots,
 		CipherSuites: s.conf.TLSCiphers,
-	})
-	if err != nil {
-		return fmt.Errorf("preparing upstream config: %w", err)
 	}
 
-	s.conf.UpstreamConfig = uc
+	if s.conf.routingEnabled() {
+		err = s.prepareRouting(ctx, opts)
+		if err != nil {
+			// Don't wrap the error, because it's informative enough as is.
+			return err
+		}
+	} else {
+		s.closeRouting(ctx)
+
+		// Load upstreams either from the file, or from the settings.
+		var upstreams []string
+		upstreams, err = s.conf.loadUpstreams(ctx, s.logger)
+		if err != nil {
+			return fmt.Errorf("loading upstreams: %w", err)
+		}
+
+		var uc *proxy.UpstreamConfig
+		uc, err = newUpstreamConfig(ctx, s.logger, upstreams, defaultDNS, opts)
+		if err != nil {
+			return fmt.Errorf("preparing upstream config: %w", err)
+		}
+
+		s.conf.UpstreamConfig = uc
+	}
+
 	s.conf.ClientsContainer.UpdateCommonUpstreamConfig(&client.CommonUpstreamConfig{
 		Bootstrap:               boot,
 		UpstreamTimeout:         s.conf.UpstreamTimeout,
@@ -824,6 +844,7 @@ func (s *Server) stopLocked(ctx context.Context) {
 
 	// Stop the refreshes before the upstreams they use are closed.
 	s.shutdownCacheRefresh(ctx)
+	s.stopRouting()
 
 	if s.dnsProxy != nil {
 		err := s.dnsProxy.Shutdown(ctx)

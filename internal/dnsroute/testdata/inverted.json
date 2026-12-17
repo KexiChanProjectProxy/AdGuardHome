@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "rules": [
+    {
+      "domain_suffix": [
+        "inverted.example"
+      ],
+      "invert": true,
+      "network": [
+        "tcp"
+      ]
+    }
+  ]
+}
