@@ -1,0 +1,60 @@
+{
+  "version": 5,
+  "rules": [
+    {
+      "domain_suffix": [
+        "aaaa-only.example"
+      ],
+      "query_type": [
+        "AAAA",
+        65
+      ]
+    },
+    {
+      "domain_suffix": [
+        "process.example"
+      ],
+      "process_name": [
+        "curl"
+      ]
+    },
+    {
+      "type": "logical",
+      "mode": "and",
+      "rules": [
+        {
+          "domain_suffix": [
+            "logical.example"
+          ]
+        },
+        {
+          "source_ip_cidr": [
+            "192.168.0.0/16"
+          ]
+        }
+      ]
+    },
+    {
+      "domain_suffix": [
+        "withport.example"
+      ],
+      "port": [
+        443
+      ],
+      "port_range": [
+        "1000:2000"
+      ],
+      "network_type": [
+        "wifi"
+      ],
+      "default_interface_address": [
+        "192.168.1.0/24"
+      ]
+    },
+    {
+      "domain_suffix": [
+        "tail.example"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghslog"
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/AdGuardHome/internal/dnsforward/cacherefresh"
+	"github.com/AdguardTeam/AdGuardHome/internal/dnsroute"
 	"github.com/AdguardTeam/dnscrypt"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/ratelimit"
@@ -201,6 +203,10 @@ type Config struct {
 	// BootstrapPreferIPv6, if true, instructs the bootstrapper to prefer IPv6
 	// addresses to IPv4 ones for DoH, DoQ, and DoT.
 	BootstrapPreferIPv6 bool `yaml:"bootstrap_prefer_ipv6"`
+
+	// Routing is the sing-box style DNS routing configuration.  If enabled,
+	// it replaces UpstreamDNS and UpstreamDNSFileName.
+	Routing *dnsroute.Config `yaml:"routing,omitempty"`
 }
 
 // EDNSClientSubnet is the settings list for EDNS Client Subnet.
@@ -277,6 +283,14 @@ type ServerConfig struct {
 
 	// UpstreamConfig is the general configuration of upstream DNS servers.
 	UpstreamConfig *proxy.UpstreamConfig
+
+	// RoutingHTTPClient is used to download the remote rule sets of the DNS
+	// routing.
+	RoutingHTTPClient *http.Client
+
+	// RoutingCacheDir is the directory for the downloaded remote rule sets of
+	// the DNS routing.
+	RoutingCacheDir string
 
 	// PrivateRDNSUpstreamConfig is the configuration of upstream DNS servers
 	// for private reverse DNS.

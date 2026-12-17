@@ -863,6 +863,7 @@ func (web *webAPI) reconfigureDNSServer(
 		web.httpReg,
 		globalContext.clients.storage,
 		web.tlsManager.confModifier,
+		httpClient(web.tlsManager),
 	)
 	if err != nil {
 		return fmt.Errorf("generating forwarding dns server config: %w", err)

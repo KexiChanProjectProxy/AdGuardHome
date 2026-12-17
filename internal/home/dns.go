@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -173,6 +174,7 @@ func initDNSServer(
 		httpReg,
 		globalContext.clients.storage,
 		confModifier,
+		httpClient(tlsMgr),
 	)
 	if err != nil {
 		return fmt.Errorf("creating new dns server config: %w", err)
@@ -256,6 +258,10 @@ func ipsToUDPAddrs(ips []netip.Addr, port uint16) (udpAddrs []*net.UDPAddr) {
 	return udpAddrs
 }
 
+// routingCacheDir is the directory within the data directory for the
+// downloaded remote rule sets of the DNS routing.
+const routingCacheDir = "dnsroute"
+
 // newServerConfig converts values from the configuration file into the internal
 // DNS server configuration.  All arguments must not be nil.
 func newServerConfig(
@@ -267,6 +273,7 @@ func newServerConfig(
 	httpReg aghhttp.Registrar,
 	clientsContainer dnsforward.ClientsContainer,
 	confModifier agh.ConfigModifier,
+	routingHTTPClient *http.Client,
 ) (newConf *dnsforward.ServerConfig, err error) {
 	hosts := aghalg.CoalesceSlice(dnsConf.BindHosts, []netip.Addr{netutil.IPv4Localhost()})
 
@@ -296,6 +303,8 @@ func newServerConfig(
 		UseHTTP3Upstreams:      dnsConf.UseHTTP3Upstreams,
 		ServePlainDNS:          dnsConf.ServePlainDNS,
 		PendingRequestsEnabled: dnsConf.PendingRequests.Enabled,
+		RoutingHTTPClient:      routingHTTPClient,
+		RoutingCacheDir:        filepath.Join(config.Filtering.DataDir, routingCacheDir),
 	}
 
 	var initialAddresses []netip.Addr
